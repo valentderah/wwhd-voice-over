@@ -1,0 +1,51 @@
+# Build artifacts & compiled binaries
+build/
+dist/
+*.o
+*.obj
+*.elf
+*.dll
+*.so
+*.dylib
+*.exe
+*.pdb
+*.a
+*.lib
+
+# Voice packs, test audio & dumps
+*.wwv
+voices.idx
+.cache.json
+*.wav
+*.mp3
+*.flac
+*.ogg
+
+# Game runtime, logs & saves
+*.log
+*.sav
+*.wwstate
+
+# Third-party local clones
+ext/
+
+# Python & test caches
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# OS & editors
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
+*~

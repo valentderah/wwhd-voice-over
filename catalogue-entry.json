@@ -1,0 +1,28 @@
+{
+  "id": "voice-over",
+  "name": "Voice-over",
+  "description": "Plays recorded voice-over for dialogue pages, with optional text-speed syncing.",
+  "authors": [
+    "valentderah"
+  ],
+  "version": "0.1.0",
+  "kind": "guest",
+  "licences": [
+    "MIT"
+  ],
+  "builds": [
+    "USA",
+    "EU"
+  ],
+  "requires": [],
+  "setup": [
+    {
+      "id": "build",
+      "type": "build_guest_mod",
+      "title": "Build Voice-over for this installation"
+    }
+  ],
+  "port_versions": {
+    "minimum": "0.5.2"
+  }
+}

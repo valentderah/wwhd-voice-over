@@ -1,0 +1,59 @@
+{
+  "format_version": 1,
+  "id": "voice-over",
+  "name": "Voice-over",
+  "version": "0.1.0",
+  "game_id": "wwhd",
+  "minimum_manager_version": "1.5.0",
+  "kind": "guest",
+  "guest": {
+    "api_version": 1,
+    "elf": "mod.elf",
+    "heap_size": 3145728
+  },
+  "author": "valentderah",
+  "description": "Plays recorded voice-over for dialogue pages, with optional text-speed syncing.",
+  "options": [
+    {
+      "id": "volume",
+      "type": "number",
+      "name": "Voice volume (%)",
+      "min": 0,
+      "max": 200,
+      "step": 5,
+      "default": 100,
+      "live": true
+    },
+    {
+      "id": "sync_text",
+      "type": "bool",
+      "name": "Type the text at the pace of the voice",
+      "default": false,
+      "live": true
+    },
+    {
+      "id": "fade_ms",
+      "type": "number",
+      "name": "Fade-out when you skip ahead (ms)",
+      "min": 0,
+      "max": 1000,
+      "step": 10,
+      "default": 150,
+      "live": true
+    },
+    {
+      "id": "log_pages",
+      "type": "bool",
+      "name": "Log every dialogue page (for voice pack makers)",
+      "default": false,
+      "live": true
+    }
+  ],
+  "setup": [
+    {
+      "id": "build",
+      "type": "build_guest_mod",
+      "title": "Build Voice-over for this installation"
+    }
+  ]
+}
