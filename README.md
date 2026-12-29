@@ -102,7 +102,3 @@ Updating a voice pack replaces only the files in that folder; the mod does not n
    Unchanged files are cached; stale `.wwv` files without a source recording are removed. Max file size is 1 MiB (~38 s mono 48 kHz DSP-ADPCM). Binary format details: [docs/format.md](docs/format.md).
 
 </details>
-
-## License
-
-MIT ([LICENSE](LICENSE)).
