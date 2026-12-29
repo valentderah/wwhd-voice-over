@@ -1,0 +1,52 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: check
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check tag against manifest.json version
+        run: |
+          want="v$(python3 -c "import json; print(json.load(open('manifest.json', encoding='utf-8'))['version'])")"
+          if [ "$GITHUB_REF_NAME" != "$want" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match manifest.json version ($want)"
+            exit 1
+          fi
+
+      - name: Checkout ZeldaWWHDRecomp guest SDK
+        uses: actions/checkout@v4
+        with:
+          repository: ZeldaWWHDRecomp/ZeldaWWHDRecomp
+          ref: v0.6.3
+          path: build/sdk-repo
+          sparse-checkout: runtime/guest/include
+          persist-credentials: false
+
+      - name: Install clang and lld
+        run: sudo apt-get update && sudo apt-get install -y clang lld
+
+      - name: Build release archive and checksums
+        run: |
+          python3 tools/build.py release --sdk build/sdk-repo/runtime/guest/include
+          (cd build && sha256sum voice-over.zip > checksums.txt)
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" build/voice-over.zip build/checksums.txt --verify-tag --generate-notes
