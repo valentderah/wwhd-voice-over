@@ -58,8 +58,29 @@ jobs:
           python tools/build.py cemu-release
           (cd build && sha256sum "voice-over-v${VER}-recomp.zip" "voice-over-v${VER}-cemu.zip" > checksums.txt)
 
+      - name: Extract release notes from CHANGELOG.md
+        if: github.event_name == 'push'
+        run: |
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          tag = os.environ["GITHUB_REF_NAME"]
+          text = Path("CHANGELOG.md").read_text(encoding="utf-8") if Path("CHANGELOG.md").is_file() else ""
+          m = re.search(rf"^## \[{re.escape(tag)}\][^\n]*\n(.*?)(?=^## \[|\Z)", text, re.M | re.S)
+          if m and m.group(1).strip():
+              Path("build/release-notes.md").write_text(m.group(1).strip() + "\n", encoding="utf-8")
+              print(f"extracted release notes for {tag}")
+          else:
+              print(f"no CHANGELOG.md section found for {tag}; will use --generate-notes")
+          PY
+
       - name: Publish GitHub Release
         if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" "build/voice-over-${GITHUB_REF_NAME}-recomp.zip" "build/voice-over-${GITHUB_REF_NAME}-cemu.zip" build/checksums.txt --verify-tag --generate-notes
+        run: |
+          if [ -f build/release-notes.md ]; then
+            gh release create "$GITHUB_REF_NAME" "build/voice-over-${GITHUB_REF_NAME}-recomp.zip" "build/voice-over-${GITHUB_REF_NAME}-cemu.zip" build/checksums.txt --verify-tag --notes-file build/release-notes.md
+          else
+            gh release create "$GITHUB_REF_NAME" "build/voice-over-${GITHUB_REF_NAME}-recomp.zip" "build/voice-over-${GITHUB_REF_NAME}-cemu.zip" build/checksums.txt --verify-tag --generate-notes
+          fi
