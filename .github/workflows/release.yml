@@ -51,13 +51,15 @@ jobs:
       - name: Validate PR export
         run: python tools/build.py pr
 
-      - name: Build release archive and checksums
+      - name: Build release archives and checksums
         run: |
+          VER="$(python3 -c "import json; print(json.load(open('manifest.json', encoding='utf-8'))['version'])")"
           python tools/build.py release --sdk build/sdk-repo/runtime/guest/include
-          (cd build && sha256sum voice-over.zip > checksums.txt)
+          python tools/build.py cemu-release
+          (cd build && sha256sum "voice-over-v${VER}-recomp.zip" "voice-over-v${VER}-cemu.zip" > checksums.txt)
 
       - name: Publish GitHub Release
         if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" build/voice-over.zip build/checksums.txt --verify-tag --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" "build/voice-over-${GITHUB_REF_NAME}-recomp.zip" "build/voice-over-${GITHUB_REF_NAME}-cemu.zip" build/checksums.txt --verify-tag --generate-notes

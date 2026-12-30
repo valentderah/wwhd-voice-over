@@ -1,13 +1,15 @@
 # Technical Specification
 
-`wwhd-voice-over` is a language-agnostic Mod SDK v2 guest mod for the `ZeldaWWHDRecomp` PC port of *The Legend of Zelda: The Wind Waker HD*. It plays recorded dialogue audio per page without modifying game files.
+`wwhd-voice-over` is a language-agnostic voice-over mod for *The Legend of Zelda: The Wind Waker HD*, targeting both the `ZeldaWWHDRecomp` PC port (Mod SDK v2 guest mod) and **Cemu** (Wii U emulator graphic pack, USA & EU). It plays recorded dialogue audio per page without modifying game files.
 
 ## Architecture
 
 - **`src/voice_core.h`** — freestanding C99 core (`<stdint.h>` only, no allocation, no floating point, no 64-bit division). Implements `.wwv` and `voices.idx` parsing, DSP-ADPCM decoding, text pacing, gain/fade-out, and page tracking. Tested natively on the host PC via `tests/test_core.c`.
-- **`src/mod.c`** — thin Mod SDK v2 layer compiled to 32-bit PowerPC (`mod.elf`). Manages the 3 MiB guest heap (two 1 MiB voice buffers so a fading voice and the next voice overlap, plus a 128 KiB index buffer), live options, PCM stream feeding, and game hooks.
+- **`src/mod.c`** — thin Mod SDK v2 layer compiled to 32-bit PowerPC (`mod.elf`) for `ZeldaWWHDRecomp`. Manages the 3 MiB guest heap (two 1 MiB voice buffers so a fading voice and the next voice overlap, plus a 128 KiB index buffer), live options, PCM stream feeding, and game hooks.
+- **`cemu/cemu_mod.c`** — thin Wii U / Cemu runtime layer compiled via `tools/cemu_patch.py` into a Cemu graphic pack (`WindWakerHD_VoiceOver/patch_voiceover.asm`). Reads `/vol/content/voice-over/` via CafeOS `coreinit` FS and plays `.wwv` DSP-ADPCM frames natively via `snd_core` (`AX`) at 48 kHz → 32 kHz (`ratio = 1.5`).
+- **`tools/cemu_patch.py`** — parses the compiled ELF32PPC object and emits Cemu `.asm` patch groups (`[VoiceOverShared]`, `[VoiceOverUSA]`, `[VoiceOverEU]`) with zero-addend labels and `import.coreinit.*` / `import.snd_core.*` calls.
 - **`tools/wwv.py`** — reference Python implementation of `.wwv`, `voices.idx`, and DSP-ADPCM encoding/decoding.
-- **`tools/voicepack.py`** — packs recordings (`wav`, `mp3`, `flac`, `ogg`) named `<message>_<page>.<ext>` into `.wwv` files and `voices.idx`.
+- **`tools/voicepack.py`** — packs recordings (`wav`, `mp3`, `flac`, `ogg`) named `<message>_<page>.<ext>` into `.wwv` files and `voices.idx` (supports `--port`, `--out`, and `--cemu-pack`).
 
 ## Binary Formats
 
@@ -64,15 +66,15 @@ If `language != 0xFFFFFFFF` and does not match the running game's `game.language
 
 ## Runtime Hooks & Offsets
 
-Addresses below are **USA** addresses from the public HD decompilation; `ZeldaWWHDRecomp` automatically maps them when running an **EU** build.
+`ZeldaWWHDRecomp` automatically maps **USA** addresses when running an **EU** build. Cemu patches explicitly define both `[VoiceOverUSA]` (`0x475BD29F`) and `[VoiceOverEU]` (`0xB7E748DE`).
 
-| Address | Hook | Purpose |
-|---|---|---|
-| `0x026FCB00` | `WWHD_REPLACE` | `advanceTyping`: standard talk and event dialogue windows |
-| `0x026AEFF4` | `WWHD_HOOK` | Message-only screen inline typing update |
-| `0x026BE620` | `WWHD_HOOK` / `WWHD_HOOK_RETURN` | `startPictureMessage`: tracks opening picture-story captions |
-| `0x025F6B18` | `WWHD_HOOK` | `setNumber`: starts voice for picture-story captions |
-| `0x025F77B0` | `WWHD_HOOK` | `dMesg_core_c::update`: 30 Hz heartbeat feeding PCM streams, window-close fades, and `wwhd_audio_epoch` recovery |
+| USA | EU | Hook | Purpose |
+|---|---|---|---|
+| `0x026FCB00` | `0x026FD344` | `WWHD_REPLACE` / `b` | `advanceTyping`: standard talk and event dialogue windows |
+| `0x026AEFF4` | `0x026AF748` | `WWHD_HOOK` / `b` | Message-only screen inline typing update |
+| `0x026BE620` | `0x026BEE64` | `WWHD_HOOK` / `WWHD_HOOK_RETURN` | `startPictureMessage`: tracks opening picture-story captions (`ZeldaWWHDRecomp`); Cemu hooks the `setNumber` call site directly at `+0x68` (`0x026BE688` USA / `0x026BEECC` EU) |
+| `0x025F6B18` | `0x025F6AD8` | `WWHD_HOOK` | `setNumber`: starts voice for picture-story captions |
+| `0x025F77B0` | `0x025F7770` | `WWHD_HOOK` / `b` | `dMesg_core_c::update`: 30 Hz heartbeat feeding PCM streams / AX fades, window-close fades, and `wwhd_audio_epoch` recovery |
 
 Key `WindowBase` / `WindowMessage` offsets: typing flags `+0x50` (bit 1 fast, bit 2 skip), char count `+0x90`, typing fraction `+0x94`, stop counts `+0xC0`, stop index `+0xE8`, message pointer `+0x118`, message number `+0x11C`, typing pause `+0x6AC`.
 

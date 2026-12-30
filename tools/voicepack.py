@@ -2,12 +2,14 @@
 
     python tools/voicepack.py --audio DIR --port PORT_DIR [--lines voice_lines.csv]
     python tools/voicepack.py --audio DIR --out DIR [--lines voice_lines.csv]
+    python tools/voicepack.py --audio DIR --cemu-pack DIR [--cemu-name NAME] [--lines voice_lines.csv]
 
 Every recording (wav, mp3, flac, ogg) is named <message>_<page>.<ext>, for example 02047_01.wav.
 Each one becomes <message>_<page>.wwv (mono 48 kHz DSP-ADPCM, at most 1 MiB, about 38 s), and
 voices.idx lists them. When --lines is provided, filenames are also validated against that CSV
-(warning on voice=no rows). With --port, files go to the port's Data/<mod-id> folder. Unchanged
-recordings are not encoded again; stale .wwv files without a matching recording are removed.
+(warning on voice=no rows). With --port, files go to the port's Data/<mod-id> folder. With
+--cemu-pack, files go to <DIR>/content/voice-over/ with a ready-to-enable Cemu rules.txt.
+Unchanged recordings are not encoded again; stale .wwv files without a matching recording are removed.
 """
 import argparse
 import csv
@@ -129,6 +131,19 @@ def build(audio: Path, lines_csv: Path | None, out: Path, language: int, jobs: i
     return 0
 
 
+def write_cemu_rules(pack_dir: Path, name: str) -> None:
+    rules = (
+        "[Definition]\n"
+        "titleIds = 0005000010143500,0005000010143600\n"
+        f"name = Voice-over ({name})\n"
+        f'path = "The Legend of Zelda: The Wind Waker HD/Mods/Voice-over ({name})"\n'
+        f'description = "{name} voice pack for Voice-over (enable together with Mods/Voice-over)."\n'
+        "version = 7\n"
+    )
+    pack_dir.mkdir(parents=True, exist_ok=True)
+    (pack_dir / "rules.txt").write_text(rules, encoding="utf-8", newline="\n")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--audio", type=Path, required=True, help="folder of <message>_<page>.<ext> recordings")
@@ -136,10 +151,18 @@ def main(argv: list[str] | None = None) -> int:
     target = parser.add_mutually_exclusive_group(required=True)
     target.add_argument("--port", type=Path, help=f"port release folder: writes to its Data/{MOD_ID}")
     target.add_argument("--out", type=Path, help="any output folder")
+    target.add_argument("--cemu-pack", type=Path, help="Cemu graphic pack folder: writes content/voice-over/ and rules.txt")
+    parser.add_argument("--cemu-name", default="Custom", help="display name for Cemu voice pack (default: Custom)")
     parser.add_argument("--language", type=lambda v: int(v, 0), default=wwv.LANGUAGE_ANY,
                         help="game language code the text belongs to (default: any)")
     parser.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
     args = parser.parse_args(argv)
+    if args.cemu_pack is not None:
+        out = args.cemu_pack / "content" / MOD_ID
+        rc = build(args.audio, args.lines, out, args.language, args.jobs)
+        if rc == 0:
+            write_cemu_rules(args.cemu_pack, args.cemu_name)
+        return rc
     out = args.out or args.port / MOD_DATA
     return build(args.audio, args.lines, out, args.language, args.jobs)
 

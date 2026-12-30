@@ -1,0 +1,107 @@
+[Definition]
+titleIds = 0005000010143500,0005000010143600
+name = Voice-over
+path = "The Legend of Zelda: The Wind Waker HD/Mods/Voice-over"
+description = "Plays recorded voice-over for dialogue pages from content/voice-over/ (supports USA and EU). Install a voice pack graphic pack alongside this mod, or place voices.idx and *.wwv into content/voice-over/ inside this folder."
+version = 7
+
+[Default]
+$volume = 100
+$sync_text = 0
+$fade_ms = 150
+$log_pages = 0
+
+[Preset]
+category = Voice Volume
+name = 0% (Muted)
+$volume = 0
+
+[Preset]
+category = Voice Volume
+name = 25%
+$volume = 25
+
+[Preset]
+category = Voice Volume
+name = 50%
+$volume = 50
+
+[Preset]
+category = Voice Volume
+name = 75%
+$volume = 75
+
+[Preset]
+category = Voice Volume
+name = 100% (Default)
+default = 1
+$volume = 100
+
+[Preset]
+category = Voice Volume
+name = 125%
+$volume = 125
+
+[Preset]
+category = Voice Volume
+name = 150%
+$volume = 150
+
+[Preset]
+category = Voice Volume
+name = 175%
+$volume = 175
+
+[Preset]
+category = Voice Volume
+name = 200%
+$volume = 200
+
+[Preset]
+category = Sync Text Speed to Voice
+name = Off (Default)
+default = 1
+$sync_text = 0
+
+[Preset]
+category = Sync Text Speed to Voice
+name = On
+$sync_text = 1
+
+[Preset]
+category = Fade-out on Skip
+name = Off (0 ms)
+$fade_ms = 0
+
+[Preset]
+category = Fade-out on Skip
+name = 100 ms
+$fade_ms = 100
+
+[Preset]
+category = Fade-out on Skip
+name = 150 ms (Default)
+default = 1
+$fade_ms = 150
+
+[Preset]
+category = Fade-out on Skip
+name = 250 ms
+$fade_ms = 250
+
+[Preset]
+category = Fade-out on Skip
+name = 400 ms
+$fade_ms = 400
+
+[Preset]
+category = Log Dialogue Pages
+name = Off (Default)
+default = 1
+$log_pages = 0
+
+[Preset]
+category = Log Dialogue Pages
+name = On
+$log_pages = 1
+

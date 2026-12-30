@@ -2,7 +2,9 @@
 
     python tools/build.py test                 run every test (Python and host-compiled C core tests)
     python tools/build.py elf                  compile mod.elf and stage build/<id>/
-    python tools/build.py release              stage build/<id>/ and write flat-root build/<id>.zip
+    python tools/build.py release              stage build/<id>/ and write build/<id>-v<version>-recomp.zip
+    python tools/build.py cemu                 build Cemu graphic pack in build/cemu/WindWakerHD_VoiceOver/
+    python tools/build.py cemu-release         build Cemu graphic pack and write build/<id>-v<version>-cemu.zip
     python tools/build.py pr [--out DIR]       export a clean ZeldaWWHDMods PR folder (<out>/<id>/)
 
 Configuration (flags override environment variables):
@@ -25,7 +27,9 @@ from pathlib import Path
 
 MOD = Path(__file__).resolve().parents[1]
 SRC = MOD / "src"
+CEMU_SRC = MOD / "cemu"
 BUILD = MOD / "build"
+CEMU_PACK_NAME = "WindWakerHD_VoiceOver"
 MANIFEST_PATH = MOD / "manifest.json"
 CATALOGUE_ENTRY_PATH = MOD / "catalogue-entry.json"
 
@@ -130,7 +134,7 @@ def build_elf(sdk: Path, clang: str, lld: str) -> Path:
 
 def build_release(stage: Path) -> Path:
     """Create a flat-root ZIP matching ZeldaWWHDMods and the port's ZIP installer."""
-    zip_path = BUILD / f"{MOD_ID}.zip"
+    zip_path = BUILD / f"{MOD_ID}-v{MOD_VERSION}-recomp.zip"
     files = sorted(p for p in stage.rglob("*") if p.is_file())
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for path in files:
@@ -160,6 +164,41 @@ def export_pr(out: Path) -> Path:
     return target
 
 
+def build_cemu(clang: str, lld: str) -> Path:
+    import cemu_patch  # noqa: PLC0415
+
+    check_ppc_target(clang)
+    stage = BUILD / "cemu" / CEMU_PACK_NAME
+    if stage.exists():
+        shutil.rmtree(stage)
+    stage.mkdir(parents=True)
+    cemu_patch.compile_and_generate(stage / "patch_voiceover.asm", clang, lld)
+    shutil.copy2(CEMU_SRC / "rules.txt", stage / "rules.txt")
+    shutil.copy2(CEMU_SRC / "README.md", stage / "README.md")
+    shutil.copy2(MOD / "LICENSE", stage / "LICENSE")
+    print(f"staged Cemu graphic pack {stage}")
+    return stage
+
+
+def build_cemu_release(stage: Path) -> Path:
+    """Create a reproducible ZIP with WindWakerHD_VoiceOver/ as top-level directory for Cemu graphicPacks/."""
+    zip_path = BUILD / f"{MOD_ID}-v{MOD_VERSION}-cemu.zip"
+    files = sorted(p for p in stage.rglob("*") if p.is_file())
+    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for path in files:
+            arcname = f"{CEMU_PACK_NAME}/{path.relative_to(stage).as_posix()}"
+            info = zipfile.ZipInfo(arcname, date_time=REPRODUCIBLE_ZIP_TIME)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o100644 << 16
+            zf.writestr(info, path.read_bytes())
+    raw = zip_path.read_bytes()
+    digest = hashlib.sha256(raw).hexdigest()
+    print(f"cemu release {zip_path}")
+    print(f"size         {len(raw)}")
+    print(f"sha256       {digest}")
+    return zip_path
+
+
 def run_tests() -> int:
     suite = unittest.defaultTestLoader.discover(str(MOD / "tests"), pattern="test_*.py", top_level_dir=str(MOD / "tests"))
     result = unittest.TextTestRunner(verbosity=1).run(suite)
@@ -168,7 +207,7 @@ def run_tests() -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=["elf", "release", "pr", "test"])
+    parser.add_argument("command", choices=["elf", "release", "cemu", "cemu-release", "pr", "test"])
     parser.add_argument("--port", type=Path, help="ZeldaWWHDRecomp release folder; default: WWHD_PORT")
     parser.add_argument("--sdk", type=Path, help="guest SDK include folder")
     parser.add_argument("--clang", help="clang with the PowerPC backend")
@@ -180,9 +219,14 @@ def main() -> int:
     if args.command == "pr":
         export_pr(args.out)
         return 0
-    sdk = args.sdk or port_dir(args.port) / "sdk" / "guest" / "include"
     clang = find_tool("clang", args.clang, "CLANG")
     lld = find_tool("ld.lld", args.lld, "LLD")
+    if args.command in {"cemu", "cemu-release"}:
+        stage = build_cemu(clang, lld)
+        if args.command == "cemu-release":
+            build_cemu_release(stage)
+        return 0
+    sdk = args.sdk or port_dir(args.port) / "sdk" / "guest" / "include"
     stage = build_elf(sdk, clang, lld)
     if args.command == "release":
         build_release(stage)
