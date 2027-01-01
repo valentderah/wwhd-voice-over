@@ -2,6 +2,23 @@
 
 All notable changes to `wwhd-voice-over` are documented here.
 
+## [v0.2.1] — 2027-01-01
+
+### Which file to download
+
+| Platform | Archive | Install location |
+|---|---|---|
+| **ZeldaWWHDRecomp** (PC port, USA & EU) | `voice-over-v0.2.1-recomp.zip` | **Settings → Mods → More → Install from a file or folder** |
+| **Cemu** (Wii U emulator, USA & EU) | `voice-over-v0.2.1-cemu.zip` | Extract `WindWakerHD_VoiceOver/` into `graphicPacks/` |
+
+> **Note:** Voice packs (`.wwv` + `voices.idx`) are distributed separately from the mod and work identically on both platforms.
+
+### Fixed
+- **ZeldaWWHDRecomp opening cutscene timing:** defer opening narration (`SOURCE_PICTURE`) until the `T_Msg_00` textbox pane hierarchy actually fades in (`alpha >= 8` and visible), preventing narration from starting before captions appear.
+- **ZeldaWWHDRecomp opening cutscene skip:** fade out any active opening narration and clear pending picture-message state in `opening_destroy` (`0x026BE5B4`) when skipping or leaving the intro.
+
+**Full Changelog:** https://github.com/valentderah/wwhd-voice-over/compare/v0.2.0...v0.2.1
+
 ## [v0.2.0] — 2026-12-30
 
 ### Which file to download
