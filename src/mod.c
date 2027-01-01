@@ -29,6 +29,15 @@
 #define TYPING_SKIP 2u
 #define STOP_SLOTS 10u
 
+/* Opening screen & layout pane visibility offsets (ext/hddecomp hd_screen_opening.h, hd_parts_lyt.h) */
+#define OPENING_TEXTBOX 0x60
+#define OPENING_FINISHED 0x88
+#define OPENING_SKIP 0x89
+#define PANE_PARENT 0x0C
+#define PANE_FLAGS 0x44
+#define PANE_ALPHA 0x45
+#define PICTURE_ALPHA_THRESHOLD 8u
+
 #define VOICE_FILE_BYTES (1024u * 1024u)
 #define INDEX_FILE_BYTES (128u * 1024u)
 #define QUEUE_TARGET 4800u  /* 100 ms queued: a fade starts almost at once */
@@ -65,6 +74,9 @@ static struct {
     u32 page_end;
     int page_typed;  /* the page's last character is shown (logged once) */
     int in_picture_message;
+    void* picture_screen;
+    u32 pending_picture_msg;
+    u32 pending_picture_wait;
 } g;
 
 static u32 rd32(const void* base, u32 offset) { return *(const volatile u32*)((const u8*)base + offset); }
@@ -320,9 +332,37 @@ WWHD_HOOK(0x026AEFF4, message_only_typing, (void* window)) {
     *(volatile f32*)((u8*)window + WIN_TYPING_FRACTION) = (f32)n + 0.5f - speed;
 }
 
+static int picture_text_visible(const void* screen) {
+    const void* pane;
+    int depth;
+    if (!screen) return 0;
+    pane = (const void*)rd32(screen, OPENING_TEXTBOX);
+    if (!pane) return 0;
+    for (depth = 0; pane && depth < 8; ++depth) {
+        if (!(rd8(pane, PANE_FLAGS) & 1u) || rd8(pane, PANE_ALPHA) < PICTURE_ALPHA_THRESHOLD)
+            return 0;
+        pane = (const void*)rd32(pane, PANE_PARENT);
+    }
+    return 1;
+}
+
+WWHD_HOOK(0x026BE5B4, opening_destroy, (void* screen, u32 flags)) {
+    (void)flags;
+    if (screen == g.picture_screen) {
+        g.picture_screen = 0;
+        g.pending_picture_msg = 0;
+        g.pending_picture_wait = 0;
+        if (g.page_slot >= 0 && g.page_source == SOURCE_PICTURE) {
+            vc_voice_fade(&g.slots[g.page_slot].voice, g.fade_samples);
+            g.page_slot = -1;
+            g.page.valid = 0;
+        }
+    }
+}
+
 WWHD_HOOK(0x026BE620, picture_message_begin, (void* screen)) {
-    (void)screen;
     g.in_picture_message = 1;
+    g.picture_screen = screen;
 }
 
 WWHD_HOOK_RETURN(0x026BE620, picture_message_end, (void* screen)) {
@@ -335,9 +375,18 @@ WWHD_HOOK(0x025F6B18, message_set, (void* text, u32 number, void* sound_position
     (void)sound_position;
     if (!g.in_picture_message) return;
     if (!g.ready) setup();
+    if (g.page_slot >= 0) vc_voice_fade(&g.slots[g.page_slot].voice, g.fade_samples);
+    g.page_slot = -1;
     g.page.valid = 0;
     g.page.start = g.page_end = 0;
-    start_page(SOURCE_PICTURE, number, 1);
+    if (g.picture_screen) {
+        /* Defer playback until T_Msg_00 actually fades in (avoids voice starting before caption). */
+        g.pending_picture_msg = number;
+        g.pending_picture_wait = 1;
+    } else {
+        g.pending_picture_msg = 0;
+        start_page(SOURCE_PICTURE, number, 1);
+    }
 }
 
 WWHD_HOOK(0x025F77B0, heartbeat, (void* core)) {
@@ -355,6 +404,20 @@ WWHD_HOOK(0x025F77B0, heartbeat, (void* core)) {
         }
         g.page_slot = -1;
         g.page.valid = 0;
+        g.pending_picture_msg = 0;
+        g.pending_picture_wait = 0;
+    }
+    if (g.pending_picture_msg != 0) {
+        if (!g.picture_screen || rd8(g.picture_screen, OPENING_FINISHED) || rd8(g.picture_screen, OPENING_SKIP)) {
+            g.pending_picture_msg = 0;
+            g.pending_picture_wait = 0;
+        } else if (g.pending_picture_wait > 0) {
+            g.pending_picture_wait--;
+        } else if (picture_text_visible(g.picture_screen)) {
+            u32 msg = g.pending_picture_msg;
+            g.pending_picture_msg = 0;
+            start_page(SOURCE_PICTURE, msg, 1);
+        }
     }
     if (g.page_slot >= 0 && g.page_source != SOURCE_PICTURE && message_status() == 0) {  /* the window closed */
         vc_voice_fade(&g.slots[g.page_slot].voice, g.fade_samples);
